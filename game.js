@@ -42,6 +42,13 @@ const AudioSys={ctx:null,engine:null,engineGain:null,siren:null,sirenGain:null,s
    const nf=C.createBiquadFilter(); nf.type='bandpass'; nf.frequency.value=900; nf.Q.value=2;
    const ng=C.createGain(); ng.gain.value=0; ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
    this.skidGain=ng;
+   // helicopter rotor: looped noise chopped by a 12.5Hz LFO
+   const hs=C.createBufferSource(); hs.buffer=nb; hs.loop=true;
+   const hf=C.createBiquadFilter(); hf.type='lowpass'; hf.frequency.value=650;
+   const hg=C.createGain(); hg.gain.value=0; hs.connect(hf); hf.connect(hg); hg.connect(master); hs.start();
+   this.rotorGain=hg;
+   const lfo=C.createOscillator(); lfo.frequency.value=12.5; const lg=C.createGain(); lg.gain.value=0;
+   lfo.connect(lg); lg.connect(hg.gain); lfo.start(); this.rotorLfoGain=lg;
  }catch(e){console.warn('audio',e);} },
  noiseBuffer(){ const C=this.ctx; const b=C.createBuffer(1,C.sampleRate,C.sampleRate); const d=b.getChannelData(0);
    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1; return b; },
@@ -76,7 +83,9 @@ const AudioSys={ctx:null,engine:null,engineGain:null,siren:null,sirenGain:null,s
    const sw=Math.sin(performance.now()*.006)>0?960:690;
    this.siren.frequency.setTargetAtTime(sirenNear?sw:820,t,.03);
    this.sirenGain.gain.setTargetAtTime(sirenNear?.035:0,t,.15);
- }
+ },
+ heliVol(v){ if(!this.ctx||!this.rotorGain)return; const t=this.ctx.currentTime;
+   this.rotorGain.gain.setTargetAtTime(v*.45,t,.12); this.rotorLfoGain.gain.setTargetAtTime(v*.55,t,.12); }
 };
 
 /* ============ renderer / scene ============ */
@@ -88,7 +97,7 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.18;
+renderer.toneMappingExposure=1.22;
 container.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
@@ -98,7 +107,7 @@ camera.position.set(0,40,120);
 
 const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.38,0.7,0.82);
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.55,0.85,0.72);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -239,14 +248,14 @@ function buildCity(){
  // roads: vertical (along Z)
  for(const rx of RX){
    const geo=new THREE.PlaneGeometry(11,470); geo.rotateX(-Math.PI/2);
-   const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltTex,roughness:.92}));
+   const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltTex,roughness:.55,metalness:.04,envMapIntensity:0.5}));
    m.position.set(rx,0.045,0); m.receiveShadow=true; world.add(m);
  }
  // horizontal (along X) — texture clone rotated via geometry
  const asphaltTexH=asphaltTex.clone(); asphaltTexH.needsUpdate=true;
  for(const rz of RZ){
    const geo=new THREE.PlaneGeometry(11,470); geo.rotateX(-Math.PI/2); geo.rotateY(Math.PI/2);
-   const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltTexH,roughness:.92}));
+   const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltTexH,roughness:.55,metalness:.04,envMapIntensity:0.5}));
    m.position.set(rx0(rz),0.05,rz); m.receiveShadow=true; world.add(m);
  }
  function rx0(){return 4;}
@@ -254,10 +263,10 @@ function buildCity(){
  { const puddleTex=canvasTex(128,128,(g)=>{ const gr=g.createRadialGradient(64,64,4,64,64,62);
      gr.addColorStop(0,'#ffffff'); gr.addColorStop(.65,'#909090'); gr.addColorStop(1,'#000000');
      g.fillStyle=gr; g.fillRect(0,0,128,128); });
-   const puddleMat=new THREE.MeshStandardMaterial({color:0x86aec8,roughness:.08,metalness:.55,transparent:true,opacity:.82,
-     alphaMap:puddleTex,emissive:0x2c4258,emissiveIntensity:.5,polygonOffset:true,polygonOffsetFactor:-2,depthWrite:false});
+   const puddleMat=new THREE.MeshStandardMaterial({color:0x86aec8,roughness:.04,metalness:.85,transparent:true,opacity:.9,envMapIntensity:1.6,
+     alphaMap:puddleTex,emissive:0x2c4258,emissiveIntensity:.3,polygonOffset:true,polygonOffsetFactor:-2,depthWrite:false});
    const puddleGeo=new THREE.CircleGeometry(1,20); puddleGeo.rotateX(-Math.PI/2);
-   for(let i=0;i<70;i++){ let x,z;
+   for(let i=0;i<115;i++){ let x,z;
      if(Math.random()<.5){ x=pick(RXC)+rand(-3.6,3.6); z=rand(-215,215); }
      else { z=pick(RZ)+rand(-3.6,3.6); x=rand(-215,240); }
      const sx=rand(1,2.6), sz=rand(.7,1.8);
@@ -314,7 +323,7 @@ function buildCity(){
  for(const rx of RXC) for(const rz of RZ){ if(Math.random()<0.45) continue;
    makeStreetlight(world,rx+6.5,rz+6.5,Math.atan2(-6,-6)); }
  // palms along shore & scattered
- for(let z=-210;z<215;z+=rand(14,26)) makePalm(world,215+rand(-3,4),z+rand(-4,4));
+ for(let z=-215;z<218;z+=rand(7,12)){ makePalm(world,212+rand(-2,2),z+rand(-3,3)); makePalm(world,233+rand(-2,2),z+rand(-4,4)); }
  for(let i=0;i<26;i++) makePalm(world,nearestLine(RXC,rand(-200,200))+pick([-8.5,8.5]),nearestLine(RZ,rand(-200,200))+pick([-8.5,8.5]));
  // clouds
  for(let i=0;i<14;i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTexture(),transparent:true,opacity:rand(.3,.6),depthWrite:false,fog:false}));
@@ -924,9 +933,9 @@ function spawnSparks(pos,count=10,power=3){
  for(let i=0;i<count;i++){ const pt=sparkPool[sparkIdx++%sparkPool.length];
   pt.s.position.set(pos.x+rand(-.2,.2),pos.y+rand(-.1,.3),pos.z+rand(-.2,.2));
   const a=rand(0,Math.PI*2), spp=rand(1,power);
-  pt.vel.set(Math.cos(a)*spp,rand(1.5,4.5),Math.sin(a)*spp);
-  pt.life=pt.max=rand(.25,.7); pt.s.material.color.set(pick([0xffc36b,0xff8a3d,0xffe9a0]));
-  pt.s.material.opacity=1; const sc=rand(.18,.42); pt.s.scale.set(sc,sc,1); }
+  pt.vel.set(Math.cos(a)*spp,rand(2,6),Math.sin(a)*spp);
+  pt.life=pt.max=rand(.35,1.05); pt.s.material.color.set(pick([0xffc36b,0xff8a3d,0xffe9a0]));
+  pt.s.material.opacity=1; const sc=rand(.3,.65); pt.s.scale.set(sc,sc,1); }
 }
 let smokeIdx=0;
 function spawnSmoke(pos,color,scale=1.6,rise=2.2){
@@ -1151,6 +1160,109 @@ function updatePoliceAI(car,dt){
    if(car.group.userData.policeLight){ car.group.userData.policeLight.color.set(ph?0xff3344:0x3366ff);
      car.group.userData.policeLight.intensity=26; } }
 }
+
+/* ============ police helicopter ============ */
+let heli=null;
+const _heliConeGeo=new THREE.ConeGeometry(3.2,26,18,1,true); _heliConeGeo.translate(0,-13,0);
+const _heliConeMat=new THREE.MeshBasicMaterial({color:0xffe9b0,transparent:true,opacity:.07,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
+function buildHelicopter(){
+ const g=new THREE.Group();
+ const bodyMat=new THREE.MeshStandardMaterial({color:0xe8e8ec,roughness:.35,metalness:.3,envMapIntensity:1});
+ const darkMat2=new THREE.MeshStandardMaterial({color:0x23262c,roughness:.5,metalness:.4});
+ const glassM=new THREE.MeshStandardMaterial({color:0x10161f,roughness:.08,metalness:.8,envMapIntensity:1.5});
+ const fus=new THREE.Mesh(new THREE.SphereGeometry(1.35,18,14),bodyMat);
+ fus.scale.set(.92,1,1.9); fus.position.y=1.6; fus.castShadow=true; g.add(fus);
+ const stripe=new THREE.Mesh(new THREE.SphereGeometry(1.365,18,8,0,Math.PI*2,Math.PI*0.4,Math.PI*0.22),stdMat(0x1c2a4a,.5,.3));
+ stripe.scale.set(.92,1,1.9); stripe.position.y=1.6; g.add(stripe);
+ const glass=new THREE.Mesh(new THREE.SphereGeometry(1.18,16,12),glassM);
+ glass.scale.set(.8,.78,1.05); glass.position.set(0,1.85,1.15); g.add(glass);
+ const boom=new THREE.Mesh(new THREE.CylinderGeometry(.32,.14,4.6,10),bodyMat);
+ boom.rotation.x=Math.PI/2-0.12; boom.position.set(0,1.95,-3.6); boom.castShadow=true; g.add(boom);
+ const fin=new THREE.Mesh(new THREE.BoxGeometry(.08,1.1,1.2),darkMat2); fin.position.set(0,2.5,-5.7); g.add(fin);
+ const tr=new THREE.Group(); tr.position.set(.14,2.5,-5.8);
+ const tb1=new THREE.Mesh(new THREE.BoxGeometry(.04,1.7,.16),darkMat2); tr.add(tb1);
+ const tb2=new THREE.Mesh(new THREE.BoxGeometry(.04,1.7,.16),darkMat2); tb2.rotation.x=Math.PI/2; tr.add(tb2); g.add(tr);
+ const mast=new THREE.Mesh(new THREE.CylinderGeometry(.14,.18,.7,10),darkMat2); mast.position.y=3.0; g.add(mast);
+ const rotor=new THREE.Group(); rotor.position.y=3.35;
+ for(const a of [0,Math.PI/2]){ const bl=new THREE.Mesh(new THREE.BoxGeometry(11,.04,.34),darkMat2); bl.rotation.y=a; rotor.add(bl); }
+ const disc=new THREE.Mesh(new THREE.CircleGeometry(5.6,24),new THREE.MeshBasicMaterial({color:0x0a0a0c,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));
+ disc.rotation.x=-Math.PI/2; rotor.add(disc); g.add(rotor);
+ for(const sd of [-1,1]){ const skid=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,8),darkMat2);
+   skid.rotation.x=Math.PI/2; skid.position.set(sd*.85,.25,.3); g.add(skid);
+   for(const zz of [-.9,1.3]){ const strut=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1.1,6),darkMat2); strut.position.set(sd*.8,.8,zz); g.add(strut); } }
+ const strobeR=new THREE.Mesh(new THREE.SphereGeometry(.1,8,6),new THREE.MeshStandardMaterial({color:0xff2222,emissive:0xff2222,emissiveIntensity:3}));
+ strobeR.position.set(0,3.15,-5.7); g.add(strobeR);
+ const strobeB=new THREE.Mesh(new THREE.SphereGeometry(.1,8,6),new THREE.MeshStandardMaterial({color:0x2255ff,emissive:0x2255ff,emissiveIntensity:3}));
+ strobeB.position.set(0,.7,.3); g.add(strobeB);
+ const sLight=new THREE.PointLight(0xff3344,0,36,1.8); sLight.position.set(0,2,0); g.add(sLight);
+ const spot=new THREE.SpotLight(0xfff3d0,0,170,0.34,0.55,1.15); spot.position.set(0,1.1,1.2); g.add(spot);
+ g.userData={rotor,tr,spot,strobeR,strobeB,sLight};
+ return g;
+}
+function ensureHeli(){
+ if(heli) return heli;
+ const g=buildHelicopter(); g.visible=false; scene.add(g);
+ const cone=new THREE.Mesh(_heliConeGeo,_heliConeMat); cone.visible=false; cone.frustumCulled=false; scene.add(cone);
+ scene.add(g.userData.spot.target);
+ heli={group:g,cone,rotor:g.userData.rotor,tr:g.userData.tr,spot:g.userData.spot,
+   strobeR:g.userData.strobeR,strobeB:g.userData.strobeB,sLight:g.userData.sLight,
+   active:false,leaving:false,pos:V3(150,40,-150),yaw:0,orbitA:0,spotT:V3(0,0,0)};
+ return heli;
+}
+const _downV=new THREE.Vector3(0,-1,0);
+function updateHeli(dt){
+ const h=ensureHeli();
+ const pp=playerPos();
+ const want=G.mode==='playing'&&G.heat>=2.4;
+ if(want&&!h.active){
+   h.active=true; h.leaving=false; h.group.visible=true; h.cone.visible=true;
+   const a=rand(0,Math.PI*2); h.orbitA=a;
+   h.pos.set(pp.x+Math.sin(a)*95,32,pp.z+Math.cos(a)*95);
+   h.spot.intensity=2600; h.spotT.copy(pp);
+ }
+ if(!h.active){ AudioSys.heliVol(0); return; }
+ if(!want&&G.heat<1.2) h.leaving=true;
+ if(h.leaving){
+   const dx=h.pos.x-pp.x, dz=h.pos.z-pp.z, dl=Math.hypot(dx,dz)||1;
+   h.pos.x+=dx/dl*34*dt; h.pos.z+=dz/dl*34*dt; h.pos.y+=9*dt;
+   h.group.position.copy(h.pos); h.group.rotation.order='YXZ';
+   h.group.rotation.y=h.yaw; h.group.rotation.x=h.leaving?0.12:0.05; h.group.rotation.z=0.1;
+   h.rotor.rotation.y+=dt*38; h.tr.rotation.x+=dt*55;
+   h.spot.intensity=0; h.cone.visible=false; h.sLight.intensity=0;
+   AudioSys.heliVol(clamp(1.15-Math.hypot(h.pos.x-pp.x,h.pos.z-pp.z)/150,0,1)*0.1);
+   if(Math.hypot(h.pos.x-pp.x,h.pos.z-pp.z)>230){ h.active=false; h.leaving=false; h.group.visible=false; AudioSys.heliVol(0); }
+   return;
+ }
+ h.orbitA+=dt*0.16*(player.inCar?1.3:0.85);
+ const downtown=clamp(1-Math.hypot(pp.x,pp.z)/280,0,1);
+ const radius=30+Math.sin(G.gameTime*0.23)*6;
+ const tx=pp.x+Math.sin(h.orbitA)*radius, tz=pp.z+Math.cos(h.orbitA)*radius;
+ const ty=24+downtown*16+Math.sin(G.gameTime*0.4)*2.5;
+ const kx=1-Math.exp(-dt*0.9), ky=1-Math.exp(-dt*1.4);
+ h.pos.x+=(tx-h.pos.x)*kx; h.pos.z+=(tz-h.pos.z)*kx; h.pos.y+=(ty-h.pos.y)*ky;
+ h.yaw=h.orbitA+Math.PI/2;
+ h.group.position.copy(h.pos);
+ h.group.rotation.order='YXZ';
+ h.group.rotation.y=h.yaw;
+ h.group.rotation.x=0.06+Math.sin(G.gameTime*0.9)*0.02;
+ h.group.rotation.z=0.22+Math.sin(G.gameTime*0.7)*0.04;
+ h.rotor.rotation.y+=dt*38; h.tr.rotation.x+=dt*55;
+ h.spotT.lerp(pp,1-Math.exp(-dt*3.5));
+ const sx=h.spotT.x+Math.sin(G.gameTime*0.9)*1.6, sz=h.spotT.z+Math.cos(G.gameTime*0.7)*1.6;
+ h.spot.target.position.set(sx,0,sz);
+ const from=_v1.set(h.pos.x,h.pos.y-1,h.pos.z);
+ const dir=_v2.set(sx-from.x,-from.y,sz-from.z); const len=dir.length(); dir.normalize();
+ h.cone.position.copy(from);
+ h.cone.quaternion.setFromUnitVectors(_downV,dir);
+ const wdt=len/26; h.cone.scale.set(wdt*2,wdt,wdt*2);
+ h.cone.visible=true;
+ const ph=Math.sin(performance.now()*.016)>0;
+ h.strobeR.material.emissiveIntensity=ph?5:.3; h.strobeB.material.emissiveIntensity=ph?.3:5;
+ h.sLight.color.set(ph?0xff3344:0x3366ff); h.sLight.intensity=34;
+ AudioSys.heliVol(clamp(1.15-Math.hypot(h.pos.x-pp.x,h.pos.z-pp.z)/150,0,1)*0.22);
+}
+const _v1=new THREE.Vector3(), _v2=new THREE.Vector3();
+
 function approach(v,target,maxDelta){ if(v<target)return Math.min(target,v+maxDelta); return Math.max(target,v-maxDelta); }
 
 /* ============ car movement (shared) ============ */
@@ -1172,7 +1284,7 @@ function updateSuspensionKinematics(car,dt){
 function crashRig(car,power,pos){
  car._bounce=Math.min(1.2,(car._bounce||0)+power);
  car._spinVel=(car._spinVel||0)+(Math.random()<0.5?-1:1)*power*1.4;
- if(pos)spawnSparks(pos,Math.round(6+power*18),2+power*5);
+ if(pos)spawnSparks(pos,Math.round(10+power*28),2.5+power*6);
  if(car===player.inCar){ shake(clamp(power*.5,.2,.8)); if(power>0.38)triggerSlowMo(1.3,0.32); }
 }
 function triggerSlowMo(dur=1.1,scale=0.35){
@@ -1793,6 +1905,9 @@ function updateDriving(dt){
  const spin=car.speed*dt/0.35;
  for(const w of car.spinWheels)w.rotation.x+=spin;
  for(const p of car.frontPivots)p.rotation.y=steerVis;
+ if(Math.abs(car.speed)>16&&Math.abs(steerVis)>0.26&&Math.random()<dt*26){ const sd=steerVis>0?-1:1;
+   const sp3=car.group.position.clone(); const rgt=V3(Math.cos(car.group.rotation.y)*sd,0,-Math.sin(car.group.rotation.y)*sd);
+   sp3.addScaledVector(rgt,car.spec.w/2); sp3.addScaledVector(carForward(car),-car.spec.len/3); sp3.y=.45; spawnSparks(sp3,2,2.4); }
  if(car.tailMat)car.tailMat.emissiveIntensity=backIn?3.4:1.4;
  car._steerVis=steerVis;
  updateSuspensionKinematics(car,dt);
@@ -2059,6 +2174,7 @@ function updateWanted(dt){
    let decay=0.015;
    if(nd>60)decay=0.3; else if(nd>38)decay=0.14; else if(nd>26)decay=0.05;
    if(player.inCar&&Math.abs(carSpeedF(player.inCar))>18&&nd>50)decay=0.38;
+   if(heli&&heli.active&&!heli.leaving)decay*=0.55; // eyes in the sky slow your escape
    G.heat=Math.max(0,G.heat-decay*dt);
    if(G.heat===0){ toast('✓ You lost the heat',1600); }
  }
@@ -2255,7 +2371,7 @@ if('ontouchstart' in window){ $('touchUI').classList.remove('hidden'); }
 
 /* ============ build world & populate ============ */
 const worldGroup=buildCity();
-spawnTraffic(16);
+spawnTraffic(22);
 spawnParked();
 // player's starter car at garage
 const starterCar=createCar('sports',0xc23b3b,34,30,Math.PI/2);
@@ -2263,7 +2379,7 @@ const starterCar=createCar('sports',0xc23b3b,34,30,Math.PI/2);
 const domPerson=makePerson({shirt:0x22242a,pants:0x1a1a1e,shoes:0xf0ead8});
 domPerson.group.position.set(40,0.19,40); domPerson.group.rotation.y=Math.atan2(30-40,30-40);
 scene.add(domPerson.group);
-spawnPeds(54);
+spawnPeds(78);
 scatterPickups();
 beacon.visible=false;
 
@@ -2347,6 +2463,7 @@ function animate(){
    updatePickupsFx(dt);
    carCollisions(dt);
    syncPolice();
+   updateHeli(dt);
    updateWanted(dt);
    if(!G.cutscene)updateMission(dt);
    // Dom idle wave occasionally
@@ -2364,6 +2481,8 @@ function animate(){
    AudioSys.updateEngine(0,false,false,false);
  }
  updateCamera(dt);
+ const _fovT=player.inCar?62+clamp(Math.abs(carSpeedF(player.inCar))/49,0,1)*11:62;
+ if(Math.abs(camera.fov-_fovT)>0.05){ camera.fov=lerp(camera.fov,_fovT,Math.min(1,rawDt*3)); camera.updateProjectionMatrix(); }
  if(simActive)updateHUD();
  // camera shake
  if(shakeAmt>0.001){ camera.position.x+=rand(-shakeAmt,shakeAmt)*0.35; camera.position.y+=rand(-shakeAmt,shakeAmt)*0.25;
@@ -2383,7 +2502,7 @@ window.addEventListener('error',e=>{ const b=$('errBox'); b.classList.remove('hi
  b.textContent='⚠ Something hit a snag: '+(e.message||'error')+' — try refreshing.'; });
 
 // modding / console handle: NEON_LEONIDA.startMission(3), .player, .G, .allCars ...
-window.NEON_LEONIDA={G,player,playerPerson,allCars,peds,policeCars,missions:MISSIONS,startMission,addHeat,tryEnterExitCar,damageCar,cam,tryKitbash,applyKit,triggerSlowMo,spawnSparks,syncPolice,updatePoliceAI,updateWanted};
+window.NEON_LEONIDA={G,player,playerPerson,allCars,peds,policeCars,missions:MISSIONS,startMission,addHeat,tryEnterExitCar,damageCar,cam,tryKitbash,applyKit,triggerSlowMo,spawnSparks,syncPolice,updatePoliceAI,updateWanted,getHeli:()=>heli,updateHeli};
 
 // initial camera for title
 camera.position.set(120,50,140);
