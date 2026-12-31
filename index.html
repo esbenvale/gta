@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neon Leonida — Grand Auto Open World</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game"></div>
+
+<!-- cinematic dressing -->
+<div id="vignette"></div>
+<div id="grain"></div>
+<div class="letterbox" id="lbTop"></div>
+<div class="letterbox" id="lbBottom"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topLeft">
+    <div id="clock">18:42 <span>• LEONIDA</span></div>
+    <div id="cashPickups"></div>
+  </div>
+
+  <div id="topRight">
+    <div id="stars"><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span></div>
+    <div id="money">$00000500</div>
+    <div id="weaponHud"><span id="weaponName">FISTS</span><span id="ammo"></span></div>
+  </div>
+
+  <div id="objectiveWrap">
+    <div id="missionName">NEON WELCOME</div>
+    <div id="objectiveText">Reach Dom's Garage</div>
+    <div id="objectiveDist">120m</div>
+    <div id="missionTimer"></div>
+  </div>
+
+  <div id="bottomLeft">
+    <div id="minimapWrap"><canvas id="minimap" width="190" height="190"></canvas><div id="northTag">N</div></div>
+    <div id="healthWrap">
+      <div class="barLabel">HEALTH</div>
+      <div class="barOuter"><div id="healthBar"></div></div>
+    </div>
+  </div>
+
+  <div id="bottomRight">
+    <div id="speedo" class="hidden"><div id="speedNum">0</div><div class="speedUnit">MPH</div><div id="carName">COMET</div><div class="barOuter small"><div id="carHealthBar"></div></div></div>
+  </div>
+
+  <div id="crosshair" class="hidden"><span></span></div>
+  <div id="hitmarker" class="hidden">✕</div>
+  <div id="bustWrap" class="hidden"><div>BUSTED</div><div class="barOuter"><div id="bustBar"></div></div></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="bigText" class="hidden"><div id="bigTitle">MISSION PASSED</div><div id="bigSub"></div></div>
+  <div id="subtitle" class="hidden"><div id="subSpeaker"></div><div id="subText"></div></div>
+  <div id="controlsHint">WASD move • F enter car • Mouse drag look • C cinematic • M missions • H help</div>
+</div>
+
+<!-- touch controls -->
+<div id="touchUI" class="hidden">
+  <div id="joyBase"><div id="joyNub"></div></div>
+  <div id="touchBtns">
+    <button id="btnAtk">HIT</button>
+    <button id="btnAct">CAR</button>
+    <button id="btnJump">JUMP</button>
+  </div>
+</div>
+
+<!-- title -->
+<div id="titleScreen">
+  <div class="titleShade"></div>
+  <div class="titleInner">
+    <div class="titleKicker">LEONIDA • VICE SHORES • OPEN WORLD</div>
+    <h1 class="logo">NEON<br><span>LEONIDA</span></h1>
+    <div class="tagline">GRAND AUTO — a cinematic open-world playground. Steal rides, outrun the heat,<br>and climb from garage runner to Kingpin of Leonida.</div>
+    <div class="titleBtns">
+      <button id="startBtn" class="gtaBtn primary">▶ &nbsp;START ENGINE</button>
+      <button id="continueBtn" class="gtaBtn hidden">CONTINUE SAVED GAME</button>
+    </div>
+    <div class="titleControls">
+      <div><b>WASD</b><span>Move / Drive</span></div>
+      <div><b>MOUSE</b><span>Drag to look • Click to hit / shoot</span></div>
+      <div><b>F</b><span>Enter / exit vehicle</span></div>
+      <div><b>SHIFT</b><span>Sprint</span></div>
+      <div><b>SPACE</b><span>Jump / Handbrake</span></div>
+      <div><b>C</b><span>Cinematic camera</span></div>
+      <div><b>1 / 2</b><span>Fists / Pistol</span></div>
+      <div><b>M</b><span>Missions phone</span></div>
+    </div>
+    <div class="titleNote">Sound on for sirens &amp; engines • Best on desktop • Drag mouse to orbit the camera</div>
+  </div>
+</div>
+
+<!-- wasted / busted -->
+<div id="wastedOverlay" class="hidden"><div id="wastedText">WASTED</div><div id="wastedSub">...</div></div>
+
+<!-- pause -->
+<div id="pauseOverlay" class="hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <p id="pauseInfo">Neon Leonida</p>
+    <button id="resumeBtn" class="gtaBtn primary">RESUME</button>
+    <button id="restartMissionBtn" class="gtaBtn">RESTART MISSION</button>
+    <button id="missionsBtn2" class="gtaBtn">MISSIONS PHONE</button>
+    <button id="newGameBtn" class="gtaBtn danger">NEW GAME</button>
+  </div>
+</div>
+
+<!-- missions phone -->
+<div id="missionMenu" class="hidden">
+  <div class="panel wide">
+    <h2>MISSIONS</h2>
+    <p class="panelSub">Dom's contact list — pick any job to (re)play it.</p>
+    <div id="missionList"></div>
+    <button id="closeMissionsBtn" class="gtaBtn primary">CLOSE [M]</button>
+  </div>
+</div>
+
+<!-- help -->
+<div id="helpOverlay" class="hidden">
+  <div class="panel">
+    <h2>HOW TO PLAY</h2>
+    <ul class="helpList">
+      <li><b>W A S D</b> — move &amp; drive</li>
+      <li><b>Mouse drag</b> — orbit camera • <b>Wheel</b> — zoom • <b>Right-hold</b> — aim pistol</li>
+      <li><b>Click / J</b> — punch or shoot • <b>1</b> fists • <b>2</b> pistol • <b>R</b> reload</li>
+      <li><b>F</b> — enter / exit a car (stealing raises wanted ★)</li>
+      <li><b>Shift</b> — sprint • <b>Space</b> — jump / handbrake in car</li>
+      <li><b>C</b> — cinematic cameras (low tracking, side dolly, hood)</li>
+      <li><b>M</b> — missions phone • <b>Esc</b> — pause • <b>H</b> — help</li>
+      <li>Repairs: park in Dom's garage. Healing: hospital (red cross). Cash bundles hide around the city.</li>
+      <li>Want to lose ★? Break line of sight — get far from cop cars and keep moving.</li>
+    </ul>
+    <button id="closeHelpBtn" class="gtaBtn primary">GOT IT</button>
+  </div>
+</div>
+
+<div id="errBox" class="hidden"></div>
+<script type="importmap">
+{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}
+</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
