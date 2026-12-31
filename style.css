@@ -141,3 +141,9 @@ body.cinematic .letterbox{height:8.5vh}
   #subtitle{bottom:12vh}
   #subText{font-size:17px}
 }
+
+/* build stamp (proof-of-version on the title screen) */
+#buildStamp{margin:14px auto 0;display:inline-block;padding:6px 14px;border:1px solid rgba(255,190,90,.55);border-radius:20px;background:rgba(20,10,4,.55);color:#ffcf87;font-size:11px;letter-spacing:.14em;font-weight:700}
+
+@media (max-width:520px){ #topRight{top:96px} }
+@media (pointer:coarse){ #hint{display:none!important} }
