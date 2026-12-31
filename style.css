@@ -147,3 +147,5 @@ body.cinematic .letterbox{height:8.5vh}
 
 @media (max-width:520px){ #topRight{top:96px} }
 @media (pointer:coarse){ #hint{display:none!important} }
+
+#fadeBlack{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30}
